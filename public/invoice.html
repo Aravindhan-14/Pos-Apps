@@ -1,0 +1,124 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Invoice</title>
+<style>
+/* ✅ 3-inch thermal printer setup (approx. 72mm printable width) */
+@page { size: 72mm auto; margin: 0; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 72mm;
+  font-family: monospace;
+  font-size: 10.5px;
+  line-height: 1.25em;
+  overflow: hidden;
+}
+
+h2 {
+  text-align: center;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+hr {
+  border: 0;
+  border-top: 1px dashed #000;
+  margin: 3px 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+
+td, th {
+  padding: 1px 0;
+  vertical-align: top;
+}
+
+.right {
+  text-align: right;
+}
+
+.center {
+  text-align: center;
+}
+
+/* ✅ Print exact content height */
+@media print {
+  html, body {
+    height: fit-content !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  #content { page-break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<div id="content">
+  <h2>T SHIRT MART</h2>
+  <div class="center" style="font-size:10px;">123 Market Road, Erode</div>
+  <hr />
+
+  <div id="date"></div>
+  <table>
+    <thead>
+      <tr><th>Item</th><th>Qty</th><th class="right">Total</th></tr>
+    </thead>
+    <tbody id="items"></tbody>
+  </table>
+
+  <hr />
+  <div class="right" style="font-weight:bold;" id="total"></div>
+  <div class="center" style="margin-top:5px;font-size:10px;">
+    Thank you — Visit Again!
+  </div>
+</div>
+
+<script>
+window.onload = () => {
+  const data = JSON.parse(localStorage.getItem("invoiceData"));
+  if (!data) {
+    document.body.innerHTML = "<h3>No invoice data found!</h3>";
+    return;
+  }
+
+  // Fill invoice
+  document.getElementById("date").textContent = "Date: " + data.date;
+
+  const tbody = document.getElementById("items");
+  data.items.forEach(it => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${it.name} (${it.size})</td>
+      <td>${it.qty}</td>
+      <td class="right">₹ ${(it.price * it.qty).toFixed(2)}</td>
+    `;
+    tbody.appendChild(row);
+  });
+
+  document.getElementById("total").textContent = "TOTAL: ₹ " + data.total.toFixed(2);
+
+  // Fit to content
+  const contentHeight = document.getElementById('content').scrollHeight;
+  document.body.style.height = contentHeight + 'px';
+
+  // ✅ Print automatically after short delay
+  setTimeout(() => {
+    window.print();
+
+    // ✅ Optional: close tab automatically after print
+    setTimeout(() => window.close(), 1000);
+  }, 400);
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>POS Login</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#26a65b">
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js"></script>
+
+  <style>
+    body { font-family: Inter, Arial, sans-serif; margin:0; background:#f3f6f8;
+           display:flex; justify-content:center; align-items:center; height:100vh; }
+    .login-box { background:#fff; padding:30px; border-radius:10px;
+                 box-shadow:0 6px 20px rgba(0,0,0,0.1); width:350px; text-align:center; }
+    input { width:100%; padding:10px; margin:10px 0;
+            border:1px solid #ddd; border-radius:6px; }
+    .btn { width:100%; padding:10px; background:#26a65b; color:#fff;
+           border:none; border-radius:6px; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <h2>POS System Login</h2>
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button class="btn" id="loginBtn">Login</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    // ✅ Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSCeGehg9pKTrmb8l0LF4S031QH1w_jGs",
+      authDomain: "pos-app-b86b7.firebaseapp.com",
+      databaseURL: "https://pos-app-b86b7-default-rtdb.firebaseio.com",
+      projectId: "pos-app-b86b7",
+      storageBucket: "pos-app-b86b7.appspot.com",
+      messagingSenderId: "157276001900",
+      appId: "1:157276001900:web:5946dd348d51acf717ea49",
+      measurementId: "G-K8MBVRHWGB"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ✅ Login
+    document.getElementById('loginBtn').addEventListener('click', async () => {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      try {
+        const userCred = await signInWithEmailAndPassword(auth, email, password);
+        const uid = userCred.user.uid;
+        const docSnap = await getDoc(doc(db, "users", uid));
+        if (docSnap.exists()) {
+          const role = docSnap.data().role;
+          if (role === "admin") {
+            window.location.href = "admin.html";
+          } else {
+            window.location.href = "pos.html";
+          }
+        } else {
+          alert("⚠️ User role not set in Firestore!");
+        }
+      } catch (err) {
+        alert("❌ Login failed: " + err.message);
+      }
+    });
+  </script>
+</body>
+</html>

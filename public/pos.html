@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Staff POS</title>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js"></script>
+  <script src="https://unpkg.com/html5-qrcode/minified/html5-qrcode.min.js"></script>
+
+  <style>
+    body { font-family: Inter, Arial, sans-serif; margin:0; background:#f3f6f8; }
+    .container { max-width:900px; margin:20px auto; background:white; padding:20px; border-radius:10px; box-shadow:0 4px 15px rgba(0,0,0,0.1); }
+    .cart { margin-bottom:20px; padding:15px; background:#fafafa; border-radius:8px; }
+    .btn { background:#26a65b; color:white; padding:8px 12px; border:none; border-radius:6px; cursor:pointer; margin:3px; }
+    input, select { padding:8px; border:1px solid #ddd; border-radius:6px; margin:5px 0; }
+    .product { display:flex; justify-content:space-between; padding:10px; border-bottom:1px solid #eee; }
+    #products { max-height:500px; overflow-y:auto; }
+    #reader { width:100%; max-width:400px; margin:auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Staff POS</h2>
+
+    <!-- CART -->
+    <div class="cart">
+      <h3>🛒 Cart</h3>
+      <div id="cartItems"></div>
+      <p>Total: ₹ <span id="total">0</span></p>
+      <button class="btn" id="checkoutBtn">Checkout & Save</button>
+      <button class="btn" id="generateInvoiceBtn" style="background:#3498db">Generate Invoice</button>
+      <button class="btn" id="clearCartBtn" style="background:#e67e22">Clear Cart</button>
+      <button class="btn" id="logoutBtn" style="background:#e74c3c">Logout</button>
+    </div>
+
+    <!-- SEARCH + SORT -->
+    <input type="text" id="search" placeholder="Search product (name / size / ID)">
+    <select id="sort">
+      <option value="name">Sort by Name</option>
+      <option value="price">Sort by Price</option>
+      <option value="sku">Sort by ID</option>
+    </select>
+
+    <!-- BARCODE SCANNER -->
+    <button class="btn" id="scanBtn">📷 Scan Barcode</button>
+    <div id="reader" style="display:none"></div>
+
+    <!-- PRODUCT LIST -->
+    <h3>Products</h3>
+    <div id="products"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getAuth, signOut } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+    import { getFirestore, collection, getDocs, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    // ✅ Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSCeGehg9pKTrmb8l0LF4S031QH1w_jGs",
+      authDomain: "pos-app-b86b7.firebaseapp.com",
+      databaseURL: "https://pos-app-b86b7-default-rtdb.firebaseio.com",
+      projectId: "pos-app-b86b7",
+      storageBucket: "pos-app-b86b7.appspot.com",
+      messagingSenderId: "157276001900",
+      appId: "1:157276001900:web:5946dd348d51acf717ea49",
+      measurementId: "G-K8MBVRHWGB"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      signOut(auth).then(() => window.location.href = "login.html");
+    });
+
+    let cart = [];
+    let productsCache = [];
+
+    // 🔹 Load products
+    async function loadProducts() {
+      const snap = await getDocs(collection(db, "products"));
+      productsCache = [];
+      snap.forEach(docSnap => productsCache.push(docSnap.data()));
+      renderProducts(productsCache);
+    }
+
+    function renderProducts(list) {
+      const container = document.getElementById("products");
+      container.innerHTML = "";
+      list.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "product";
+        div.innerHTML = `
+          <span>[${p.sku}] ${p.name} - Size: ${p.size} (₹${p.price})</span>
+          <button class="btn">Add</button>
+        `;
+        div.querySelector("button").addEventListener("click", () => addToCart(p));
+        container.appendChild(div);
+      });
+    }
+
+    function addToCart(p) {
+      const existing = cart.find(x => x.sku === p.sku);
+      if (existing) existing.qty += 1;
+      else cart.push({ ...p, qty: 1 });
+      renderCart();
+    }
+
+    function renderCart() {
+      const cartDiv = document.getElementById("cartItems");
+      cartDiv.innerHTML = "";
+      let total = 0;
+      cart.forEach(p => {
+        total += p.price * p.qty;
+        const div = document.createElement("div");
+        div.textContent = `[${p.sku}] ${p.name} (${p.size}) × ${p.qty} - ₹${p.price * p.qty}`;
+        cartDiv.appendChild(div);
+      });
+      document.getElementById("total").textContent = total.toFixed(2);
+    }
+
+    document.getElementById("clearCartBtn").addEventListener("click", () => {
+      cart = [];
+      renderCart();
+    });
+
+    // 🔹 Checkout + Save to Firestore
+    document.getElementById("checkoutBtn").addEventListener("click", async () => {
+      if (!cart.length) return alert("Cart is empty");
+      const total = cart.reduce((sum, p) => sum + p.price * p.qty, 0);
+
+      const saleRef = await addDoc(collection(db, "sales"), {
+        items: cart,
+        total,
+        createdAt: serverTimestamp()
+      });
+
+      alert("✅ Sale saved to Firestore");
+      cart = [];
+      renderCart();
+    });
+
+    // 🔹 Generate Invoice + Auto Print
+    document.getElementById("generateInvoiceBtn").addEventListener("click", () => {
+      if (!cart.length) return alert("Cart is empty");
+
+      const total = cart.reduce((sum, p) => sum + p.price * p.qty, 0);
+      const invoiceData = {
+        date: new Date().toLocaleString(),
+        items: cart,
+        total: total
+      };
+      localStorage.setItem("invoiceData", JSON.stringify(invoiceData));
+
+      // ✅ Open invoice.html in new tab for print
+      window.open("invoice.html", "_blank");
+    });
+
+    // 🔹 Search
+    document.getElementById("search").addEventListener("input", e => {
+      const q = e.target.value.toLowerCase();
+      renderProducts(productsCache.filter(p =>
+        p.sku.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        (p.size || "").toLowerCase().includes(q)
+      ));
+    });
+
+    // 🔹 Sort
+    document.getElementById("sort").addEventListener("change", e => {
+      const val = e.target.value;
+      const sorted = [...productsCache].sort((a,b) => {
+        if (val === "name") return a.name.localeCompare(b.name);
+        if (val === "sku") return a.sku.localeCompare(b.sku);
+        return a.price - b.price;
+      });
+      renderProducts(sorted);
+    });
+
+    // 🔹 Barcode Scanner
+    document.getElementById("scanBtn").addEventListener("click", () => {
+      const reader = document.getElementById("reader");
+      reader.style.display = "block";
+      const html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 250 },
+        (decodedText) => {
+          const product = productsCache.find(p => p.sku === decodedText);
+          if (product) addToCart(product);
+          else alert("Product not found: " + decodedText);
+          html5QrCode.stop();
+          reader.style.display = "none";
+        }
+      );
+    });
+
+    loadProducts();
+  </script>
+</body>
+</html>

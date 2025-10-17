@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard</title>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    body { font-family: Inter, Arial, sans-serif; margin:0; background:#f3f6f8; }
+    .sidebar { width:220px; background:#2c3e50; color:white; height:100vh; float:left; padding:15px; }
+    .sidebar h2 { margin-top:0; }
+    .sidebar p { cursor:pointer; margin:10px 0; }
+    .main { margin-left:240px; padding:20px; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:15px; }
+    .card { background:white; padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.1); text-align:center; }
+    .btn { background:#26a65b; color:white; padding:8px 12px; border:none; border-radius:6px; cursor:pointer; margin:5px; }
+    .btn.danger { background:#e74c3c; }
+    .hidden { display:none; }
+    input { padding:8px; border:1px solid #ddd; border-radius:6px; margin:5px 0; width:100%; }
+    table { width:100%; border-collapse:collapse; margin-top:15px; background:white; }
+    th, td { padding:8px; border:1px solid #ddd; text-align:left; }
+    th { background:#f3f6f8; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Admin</h2>
+    <p onclick="showSection('dashboard')">📊 Dashboard</p>
+    <p onclick="showSection('products')">📦 Products</p>
+    <p onclick="showSection('sales')">💰 Sales</p>
+    <p onclick="showSection('excel')">📂 Excel Upload</p>
+    <button class="btn danger" id="logoutBtn">Logout</button>
+  </div>
+
+  <div class="main">
+    <!-- Dashboard -->
+    <div id="dashboard">
+      <h1>Dashboard</h1>
+      <div class="grid">
+        <div class="card"><h2 id="totalProducts">0</h2><p>Total Products</p></div>
+        <div class="card"><h2 id="totalSales">0</h2><p>Total Sales</p></div>
+        <div class="card"><h2 id="totalUsers">0</h2><p>Total Users</p></div>
+      </div>
+    </div>
+
+    <!-- Products -->
+    <div id="products" class="hidden">
+      <h1>Products</h1>
+      <input id="p_name" placeholder="Product Name">
+      <input id="p_sku" placeholder="SKU">
+      <input id="p_price" placeholder="Price" type="number">
+      <input id="p_stock" placeholder="Stock" type="number">
+      <button class="btn" id="addProductBtn">Add/Update Product</button>
+      <div id="productList"></div>
+    </div>
+
+    <!-- Sales -->
+    <div id="sales" class="hidden">
+      <h1>Sales</h1>
+      <div id="salesList"></div>
+    </div>
+
+    <!-- Excel Upload -->
+    <div id="excel" class="hidden">
+      <h1>Upload Excel</h1>
+      <input type="file" id="excelFile" accept=".xlsx">
+      <button class="btn" id="uploadExcelBtn">Upload & Update Products</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getAuth, signOut } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+    import { getFirestore, collection, getDocs, setDoc, deleteDoc, doc, serverTimestamp, writeBatch, addDoc } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSCeGehg9pKTrmb8l0LF4S031QH1w_jGs",
+      authDomain: "pos-app-b86b7.firebaseapp.com",
+      databaseURL: "https://pos-app-b86b7-default-rtdb.firebaseio.com",
+      projectId: "pos-app-b86b7",
+      storageBucket: "pos-app-b86b7.firebasestorage.app",
+      messagingSenderId: "157276001900",
+      appId: "1:157276001900:web:5946dd348d51acf717ea49",
+      measurementId: "G-K8MBVRHWGB"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Logout
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      signOut(auth).then(() => window.location.href = "login.html");
+    });
+
+    // Section toggle
+    window.showSection = function(id) {
+      ["dashboard","products","sales","excel"].forEach(sec => {
+        document.getElementById(sec).classList.add("hidden");
+      });
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    // Dashboard data
+    async function loadDashboard() {
+      const prodSnap = await getDocs(collection(db, "products"));
+      const salesSnap = await getDocs(collection(db, "sales"));
+      const userSnap = await getDocs(collection(db, "users"));
+      document.getElementById("totalProducts").textContent = prodSnap.size;
+      document.getElementById("totalSales").textContent = salesSnap.size;
+      document.getElementById("totalUsers").textContent = userSnap.size;
+    }
+
+    // Product CRUD
+    async function loadProducts() {
+      const snap = await getDocs(collection(db, "products"));
+      const list = document.getElementById("productList");
+      list.innerHTML = "<table><tr><th>Name</th><th>SKU</th><th>Price</th><th>Stock</th><th>Action</th></tr></table>";
+      const table = list.querySelector("table");
+      snap.forEach(docSnap => {
+        const p = docSnap.data();
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${p.name}</td><td>${p.sku}</td><td>₹${p.price}</td><td>${p.stock}</td>
+        <td><button class="btn" onclick="editProduct('${p.sku}','${p.name}',${p.price},${p.stock})">Edit</button>
+        <button class="btn danger" onclick="deleteProduct('${p.sku}')">Delete</button></td>`;
+        table.appendChild(tr);
+      });
+    }
+
+    document.getElementById("addProductBtn").addEventListener("click", async () => {
+      const name = document.getElementById("p_name").value.trim();
+      const sku = document.getElementById("p_sku").value.trim();
+      const price = parseFloat(document.getElementById("p_price").value);
+      const stock = parseInt(document.getElementById("p_stock").value);
+      if (!name || !sku) return alert("Fill all fields");
+      await setDoc(doc(db, "products", sku), { name, sku, price, stock, updatedAt: serverTimestamp() }, { merge:true });
+      alert("✅ Product saved");
+      loadProducts();
+    });
+
+    window.editProduct = function(sku,name,price,stock){
+      document.getElementById("p_name").value = name;
+      document.getElementById("p_sku").value = sku;
+      document.getElementById("p_price").value = price;
+      document.getElementById("p_stock").value = stock;
+    }
+
+    window.deleteProduct = async function(sku){
+      if(!confirm("Delete product?")) return;
+      await deleteDoc(doc(db,"products",sku));
+      loadProducts();
+    }
+
+    // Sales
+    async function loadSales() {
+  const snap = await getDocs(collection(db,"sales"));
+  const div = document.getElementById("salesList");
+  div.innerHTML = "<table><tr><th>Invoice</th><th>Total</th><th>Date</th></tr></table>";
+  const table = div.querySelector("table");
+  snap.forEach(docSnap=>{
+    const s = docSnap.data();
+    const d = document.createElement("tr");
+    d.innerHTML = `<td>${s.invoice}</td>
+                   <td>₹${s.total}</td>
+                   <td>${s.createdAt?.toDate?.().toLocaleString() || ""}</td>`;
+    table.appendChild(d);
+  });
+}
+
+    // Excel Upload
+    document.getElementById("uploadExcelBtn").addEventListener("click", async () => {
+      const file = document.getElementById("excelFile").files[0];
+      if(!file) return alert("Select file");
+      const data = await file.arrayBuffer();
+      const wb = XLSX.read(data,{type:"array"});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet,{defval:""});
+      if(!rows.length) return alert("No rows");
+
+      const batch = writeBatch(db);
+      rows.forEach(r=>{
+        const sku = (r.SKU || r.sku || "").toString().trim();
+        const name = r.Name || r.name || "";
+        const price = Number(r.Price || r.price || 0);
+        const stock = Number(r.Stock || r.stock || 0);
+        if(!sku || !name) return;
+        const ref = doc(db,"products",sku);
+        batch.set(ref,{sku,name,price,stock,updatedAt:serverTimestamp()},{merge:true});
+      });
+      await batch.commit();
+      alert("✅ Excel uploaded");
+      loadProducts();
+    });
+
+    loadDashboard();
+    loadProducts();
+    loadSales();
+  </script>
+</body>
+</html>
